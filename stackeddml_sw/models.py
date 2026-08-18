@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 
 import doubleml as dml
+from .utils import print_q, sort_ndarray, kfold_indices, kfold_indices_by_treatment, kfold_indices_by_treatment_4
+from .estimators import ConstrLS, ConstrLSClassifier
 from typing import List, Any, Dict
 
 from sklearn.ensemble import StackingRegressor
@@ -41,51 +43,12 @@ from scipy.optimize import minimize
 logger = logging.getLogger(__name__)
 
 
-class ConstrLS(BaseEstimator):
-    """
-    Constrained least squares, weights sum to 1 and optionally >= 0
-    """
-    
-    _estimator_type="regressor"
-    def fit(self, X, y, sample_weight=None) -> "ConstrLS":
+"""Estimators and helpers are moved to dedicated modules.
 
-        X,y = check_X_y(X,y, accept_sparse=True)
-        xdim = X.shape[1]
-
-        #Use nnls to get initial guess
-        coef0, rnorm = nnls(X,y)
-
-        #Define minimisation function
-        def fn(coef, X, y):
-            return np.linalg.norm(X.dot(coef) - y)
-        
-        #Constraints and bounds
-        cons = {'type': 'eq', 'fun': lambda coef: np.sum(coef)-1}
-        if self.unit_interval==True:
-            bounds = [[0.0,1.0] for i in range(xdim)] 
-        else:
-            bounds = None
-
-        # Do minimisation
-        fit = minimize(fn,coef0,args=(X, y),method='SLSQP',bounds=bounds,constraints=cons)
-        self.coef_ = fit.x
-        self.is_fitted_ = True
-        self.cvalid=X
-
-        return self
-        
-    def predict(self, X):
-        X = check_array(X, accept_sparse=True)
-        check_is_fitted(self, 'is_fitted_')
-        return np.matmul(X,self.coef_)
-
-    def __init__(self, unit_interval=True):
-        self.unit_interval = unit_interval
-
-class ConstrLSClassifier(ConstrLS):
-    _estimator_type="classifier"
-    def predict_proba(self, X):
-        return self.predict(X)
+`ConstrLS` and `ConstrLSClassifier` are provided by
+`stackeddml_sw.estimators` and a few small utilities are provided by
+`stackeddml_sw.utils`.
+"""
 
 def plr(data, 
         y_name, 
@@ -154,18 +117,6 @@ def plr(data,
     """
 
     # 1. Preliminaries
-
-    def print_q(shhhh, message, *args):
-        if shhhh == False:
-            logger.info(message, *args)
-
-    def sort_ndarray(thingy):
-        if len(thingy.shape) == 1:
-            sorted_thingy = np.sort(thingy)
-        else:
-            sorted_thingy = thingy[np.argsort(thingy[:,0])]
-        return sorted_thingy
-
     print_q(quietly,  '')
     print_q(quietly, 'Double ML with Scikit-learn Stacking and sample weights initialised...')
 
@@ -178,27 +129,6 @@ def plr(data,
     else:
         print_q(quietly,  '')
         print_q(quietly, 'Sample weights OFF')
-
-    # Cross-fitting: define cross-fitting folds
-    def kfold_indices(data, k):
-        fold_size = len(data) // k
-        indices = np.arange(fold_size*k)
-        unused = np.arange(start = fold_size * k, stop = len(data)) # indices that are not allocated to any folds
-        folds = []
-        sampled = []
-        rng = np.random.default_rng(seed=random_seed) # random number generator
-        for i in range(k):
-            # from the pool of indices get those that have not been sampled
-            available = np.setdiff1d(ar1=indices, ar2=sampled, assume_unique=True) 
-            # sample test indices from the available indices
-            test_indices = sort_ndarray(rng.choice(a=available, size=fold_size, replace=False, shuffle=True))
-            # sent the rest of available indices to the train set
-            train_indices = sort_ndarray(np.setdiff1d(ar1=indices, ar2=test_indices, assume_unique=True))
-            # append the new folds to the set of folds
-            folds.append((train_indices, test_indices))
-            # add the test indices to the list of indices that have been sampled
-            sampled = np.concatenate((sampled, test_indices))
-        return folds, unused
 
     # 2. Predicting the l model
     print_q(quietly,  '')
@@ -580,18 +510,6 @@ def irm(data,
     """
 
     # 1. Preliminaries
-    
-    def print_q(shhhh, message, *args):
-        if shhhh == False:
-            logger.info(message, *args)
-
-    def sort_ndarray(thingy):
-        if len(thingy.shape) == 1:
-            sorted_thingy = np.sort(thingy)
-        else:
-            sorted_thingy = thingy[np.argsort(thingy[:,0])]
-        return sorted_thingy
-
     print_q(quietly,  '')
     print_q(quietly, 'Double ML with Scikit-learn Stacking and sample weights initialised...')
 
@@ -604,56 +522,6 @@ def irm(data,
     else:
         print_q(quietly,  '')
         print_q(quietly, 'Sample weights OFF')
-
-    # Cross-fitting: define cross-fitting folds
-    def kfold_indices(data, k):
-        fold_size = len(data) // k
-        indices = np.arange(fold_size*k)
-        unused = np.arange(start = fold_size * k, stop = len(data)) # indices that are not allocated to any folds
-        folds = []
-        sampled = []
-        rng = np.random.default_rng(seed=random_seed) # random number generator
-        for i in range(k):
-            # from the pool of indices get those that have not been sampled
-            available = np.setdiff1d(ar1=indices, ar2=sampled, assume_unique=True) 
-            # sample test indices from the available indices
-            test_indices = sort_ndarray(rng.choice(a=available, size=fold_size, replace=False, shuffle=True))
-            # sent the rest of available indices to the train set
-            train_indices = sort_ndarray(np.setdiff1d(ar1=indices, ar2=test_indices, assume_unique=True))
-            # append the new folds to the set of folds
-            folds.append((train_indices, test_indices))
-            # add the test indices to the list of indices that have been sampled
-            sampled = sort_ndarray(np.concatenate((sampled, test_indices)))
-        return folds, unused
-    
-    def kfold_indices_by_treatment(data_g0, data_g1, k):
-        fold_size_g0 = len(data_g0) // k
-        fold_size_g1 = len(data_g1) // k
-        indices_g0 = np.arange(fold_size_g0*k)
-        indices_g1 = np.arange(start = len(data_g0), stop = len(data_g0) + fold_size_g1*k)
-        unused_g0 = np.arange(start = fold_size_g0 * k, stop = len(data_g0)) # indices that are not allocated to any folds
-        unused_g1 = np.arange(start = len(data_g0) + fold_size_g1 * k, stop = len(data_g0) + len(data_g1)) # indices that are not allocated to any folds
-
-        folds = []
-        sampled_g0 = []
-        sampled_g1 = []
-        rng = np.random.default_rng(seed=random_seed) # random number generator
-        for i in range(k):
-            # from the pool of indices get those that have not been sampled
-            available_g0 = np.setdiff1d(ar1=indices_g0, ar2=sampled_g0, assume_unique=True) 
-            available_g1 = np.setdiff1d(ar1=indices_g1, ar2=sampled_g1, assume_unique=True) 
-            # sample test indices from the available indices
-            test_indices_g0 = sort_ndarray(rng.choice(a=available_g0, size=fold_size_g0, replace=False, shuffle=True))
-            test_indices_g1 = sort_ndarray(rng.choice(a=available_g1, size=fold_size_g1, replace=False, shuffle=True))
-            # sent the rest of available indices to the train set
-            train_indices_g0 = sort_ndarray(np.setdiff1d(ar1=indices_g0, ar2=test_indices_g0, assume_unique=True))
-            train_indices_g1 = sort_ndarray(np.setdiff1d(ar1=indices_g1, ar2=test_indices_g1, assume_unique=True))
-            # append the new folds to the set of folds
-            folds.append((train_indices_g0, test_indices_g0, train_indices_g1, test_indices_g1))
-            # add the test indices to the list of indices that have been sampled
-            sampled_g0 = sort_ndarray(np.concatenate((sampled_g0, test_indices_g0)))
-            sampled_g1 = sort_ndarray(np.concatenate((sampled_g1, test_indices_g1)))
-        return folds, unused_g0, unused_g1
     
     # 2.1. Predicting the g0 model
     print_q(quietly,  '')
@@ -1173,74 +1041,9 @@ def DiDcs(data,
         print_q(quietly,  '')
         print_q(quietly, 'Sample weights OFF')
 
-    # Cross-fitting: define cross-fitting folds
-    def kfold_indices(data, k):
-        fold_size = len(data) // k
-        indices = np.arange(fold_size*k)
-        unused = np.arange(start = fold_size * k, stop = len(data)) # indices that are not allocated to any folds
-        folds = []
-        sampled = []
-        rng = np.random.default_rng(seed=random_seed) # random number generator
-        for i in range(k):
-            # from the pool of indices get those that have not been sampled
-            available = np.setdiff1d(ar1=indices, ar2=sampled, assume_unique=True) 
-            # sample test indices from the available indices
-            test_indices = sort_ndarray(rng.choice(a=available, size=fold_size, replace=False, shuffle=True))
-            # sent the rest of available indices to the train set
-            train_indices = sort_ndarray(np.setdiff1d(ar1=indices, ar2=test_indices, assume_unique=True))
-            # append the new folds to the set of folds
-            folds.append((train_indices, test_indices))
-            # add the test indices to the list of indices that have been sampled
-            sampled = sort_ndarray(np.concatenate((sampled, test_indices)))
-        return folds, unused
+    # Cross-fitting folds are provided by utils.kfold_indices and kfold_indices_by_treatment_4
     
-    def kfold_indices_by_treatment(data_g_d0_t0, data_g_d0_t1, data_g_d1_t0, data_g_d1_t1, k):
-        fold_size_g_d0_t0 = len(data_g_d0_t0) // k
-        fold_size_g_d0_t1 = len(data_g_d0_t1) // k
-        fold_size_g_d1_t0 = len(data_g_d1_t0) // k
-        fold_size_g_d1_t1 = len(data_g_d1_t1) // k
-        
-        indices_g_d0_t0 = np.arange(fold_size_g_d0_t0*k)
-        indices_g_d0_t1 = np.arange(start = len(data_g_d0_t0), stop = len(data_g_d0_t0) + fold_size_g_d0_t1*k)
-        indices_g_d1_t0 = np.arange(start = len(data_g_d0_t0) + len(data_g_d0_t1), stop = len(data_g_d0_t0) + len(data_g_d0_t1) + fold_size_g_d1_t0*k)
-        indices_g_d1_t1 = np.arange(start = len(data_g_d0_t0) + len(data_g_d0_t1) + len(data_g_d1_t0), stop = len(data_g_d0_t0) + len(data_g_d0_t1) + len(data_g_d1_t0) + fold_size_g_d1_t1*k)
-        
-        unused_g_d0_t0 = np.arange(start = fold_size_g_d0_t0 * k, stop = len(data_g_d0_t0)) # indices that are not allocated to any folds
-        unused_g_d0_t1 = np.arange(start = len(data_g_d0_t0) + fold_size_g_d0_t1 * k, stop = len(data_g_d0_t0) + len(data_g_d0_t1)) # indices that are not allocated to any folds
-        unused_g_d1_t0 = np.arange(start = len(data_g_d0_t0) + len(data_g_d0_t1) + fold_size_g_d1_t0 * k, stop = len(data_g_d0_t0) + len(data_g_d0_t1) + len(data_g_d1_t0)) # indices that are not allocated to any folds
-        unused_g_d1_t1 = np.arange(start = len(data_g_d0_t0) + len(data_g_d0_t1) + len(data_g_d1_t0) + fold_size_g_d1_t1 * k, stop = len(data_g_d0_t0) + len(data_g_d0_t1) + len(data_g_d1_t0) + len(data_g_d1_t1)) # indices that are not allocated to any folds
-
-        folds = []
-        sampled_g_d0_t0 = []
-        sampled_g_d0_t1 = []
-        sampled_g_d1_t0 = []
-        sampled_g_d1_t1 = []
-        rng = np.random.default_rng(seed=random_seed) # random number generator
-        for i in range(k):
-            # from the pool of indices get those that have not been sampled
-            available_g_d0_t0 = np.setdiff1d(ar1=indices_g_d0_t0, ar2=sampled_g_d0_t0, assume_unique=True) 
-            available_g_d0_t1 = np.setdiff1d(ar1=indices_g_d0_t1, ar2=sampled_g_d0_t1, assume_unique=True) 
-            available_g_d1_t0 = np.setdiff1d(ar1=indices_g_d1_t0, ar2=sampled_g_d1_t0, assume_unique=True)
-            available_g_d1_t1 = np.setdiff1d(ar1=indices_g_d1_t1, ar2=sampled_g_d1_t1, assume_unique=True)
-            # sample test indices from the available indices
-            test_indices_g_d0_t0 = sort_ndarray(rng.choice(a=available_g_d0_t0, size=fold_size_g_d0_t0, replace=False, shuffle=True))
-            test_indices_g_d0_t1 = sort_ndarray(rng.choice(a=available_g_d0_t1, size=fold_size_g_d0_t1, replace=False, shuffle=True))
-            test_indices_g_d1_t0 = sort_ndarray(rng.choice(a=available_g_d1_t0, size=fold_size_g_d1_t0, replace=False, shuffle=True))
-            test_indices_g_d1_t1 = sort_ndarray(rng.choice(a=available_g_d1_t1, size=fold_size_g_d1_t1, replace=False, shuffle=True))
-
-            # sent the rest of available indices to the train set
-            train_indices_g_d0_t0 = sort_ndarray(np.setdiff1d(ar1=indices_g_d0_t0, ar2=test_indices_g_d0_t0, assume_unique=True))
-            train_indices_g_d0_t1 = sort_ndarray(np.setdiff1d(ar1=indices_g_d0_t1, ar2=test_indices_g_d0_t1, assume_unique=True))
-            train_indices_g_d1_t0 = sort_ndarray(np.setdiff1d(ar1=indices_g_d1_t0, ar2=test_indices_g_d1_t0, assume_unique=True))
-            train_indices_g_d1_t1 = sort_ndarray(np.setdiff1d(ar1=indices_g_d1_t1, ar2=test_indices_g_d1_t1, assume_unique=True))
-            # append the new folds to the set of folds
-            folds.append((train_indices_g_d0_t0, test_indices_g_d0_t0, train_indices_g_d0_t1, test_indices_g_d0_t1, train_indices_g_d1_t0, test_indices_g_d1_t0, train_indices_g_d1_t1, test_indices_g_d1_t1))
-            # add the test indices to the list of indices that have been sampled
-            sampled_g_d0_t0 = sort_ndarray(np.concatenate((sampled_g_d0_t0, test_indices_g_d0_t0)))
-            sampled_g_d0_t1 = sort_ndarray(np.concatenate((sampled_g_d0_t1, test_indices_g_d0_t1)))
-            sampled_g_d1_t0 = sort_ndarray(np.concatenate((sampled_g_d1_t0, test_indices_g_d1_t0)))
-            sampled_g_d1_t1 = sort_ndarray(np.concatenate((sampled_g_d1_t1, test_indices_g_d1_t1)))
-        return folds, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1
+    # cross-fold indices for four treatment/time groups are provided by utils.kfold_indices_by_treatment_4
 
     # 2.1. Predicting the g_d0_t0 model
     print_q(quietly,  '')
@@ -1277,7 +1080,7 @@ def DiDcs(data,
     print_q(quietly, 'Final estimator: ' + str(final_learner_g))
 
     # Get the fold indices
-    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment(data_g_d0_t0=X_g_d0_t0,
+    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment_4(data_g_d0_t0=X_g_d0_t0,
                                                                                                               data_g_d0_t1=X_g_d0_t1,
                                                                                                               data_g_d1_t0=X_g_d1_t0,
                                                                                                               data_g_d1_t1=X_g_d1_t1,
@@ -1419,7 +1222,7 @@ def DiDcs(data,
     print_q(quietly, 'Final estimator: ' + str(final_learner_g))
 
     # Get the fold indices
-    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment(data_g_d0_t0=X_g_d0_t0,
+    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment_4(data_g_d0_t0=X_g_d0_t0,
                                                                                                               data_g_d0_t1=X_g_d0_t1,
                                                                                                               data_g_d1_t0=X_g_d1_t0,
                                                                                                               data_g_d1_t1=X_g_d1_t1,
@@ -1561,7 +1364,7 @@ def DiDcs(data,
     print_q(quietly, 'Final estimator: ' + str(final_learner_g))
 
     # Get the fold indices
-    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment(data_g_d0_t0=X_g_d0_t0,
+    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment_4(data_g_d0_t0=X_g_d0_t0,
                                                                                                               data_g_d0_t1=X_g_d0_t1,
                                                                                                               data_g_d1_t0=X_g_d1_t0,
                                                                                                               data_g_d1_t1=X_g_d1_t1,
@@ -1703,10 +1506,10 @@ def DiDcs(data,
     print_q(quietly, 'Final estimator: ' + str(final_learner_g))
 
     # Get the fold indices
-    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment(data_g_d0_t0=X_g_d0_t0,
-                                                                                                              data_g_d0_t1=X_g_d0_t1,
-                                                                                                              data_g_d1_t0=X_g_d1_t0,
-                                                                                                              data_g_d1_t1=X_g_d1_t1,
+    fold_indices, unused_g_d0_t0, unused_g_d0_t1, unused_g_d1_t0, unused_g_d1_t1 = kfold_indices_by_treatment_4(data_g_d0_t0=X_g_d0_t0, 
+                                                                                                              data_g_d0_t1=X_g_d0_t1, 
+                                                                                                              data_g_d1_t0=X_g_d1_t0, 
+                                                                                                              data_g_d1_t1=X_g_d1_t1, 
                                                                                                               k=cf_k)
     
     print_q(quietly,  '')
