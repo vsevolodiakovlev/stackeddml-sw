@@ -19,10 +19,12 @@ DiDcs(data, y_name, d_name, x_name_list, weight_name, base_learners_g, final_lea
 
 """
 
+import logging
 import numpy as np
 import pandas as pd
 
 import doubleml as dml
+from typing import List, Any, Dict
 
 from sklearn.ensemble import StackingRegressor
 from sklearn.ensemble import StackingClassifier
@@ -36,13 +38,16 @@ from sklearn.base import BaseEstimator
 from scipy.optimize import nnls 
 from scipy.optimize import minimize 
 
+logger = logging.getLogger(__name__)
+
+
 class ConstrLS(BaseEstimator):
     """
     Constrained least squares, weights sum to 1 and optionally >= 0
     """
     
     _estimator_type="regressor"
-    def fit(self, X, y, sample_weight=None):
+    def fit(self, X, y, sample_weight=None) -> "ConstrLS":
 
         X,y = check_X_y(X,y, accept_sparse=True)
         xdim = X.shape[1]
@@ -61,7 +66,7 @@ class ConstrLS(BaseEstimator):
         else:
             bounds = None
 
-        #Do minimisation
+        # Do minimisation
         fit = minimize(fn,coef0,args=(X, y),method='SLSQP',bounds=bounds,constraints=cons)
         self.coef_ = fit.x
         self.is_fitted_ = True
@@ -115,13 +120,13 @@ def plr(data,
     weight_name : str
         The name of the sample weights column.
     base_learners_l : list
-        A list of stacking base learners for the l function.
+        A list of stacking base learners for the nuisance function l(X).
     base_learners_m : list
-        A list of stacking base learners for the m function.
+        A list of stacking base learners for the nuisance function m(X).
     final_learner_l : str
-        The stacking final learner for the l function.
+        Stacking final learner for the nuisance function l(X).
     final_learner_m : str
-        The stacking final learner for the m function.
+        Stacking final learner for the nuisance function m(X).
     sample_weights_on : bool
         Whether to use sample weights.
     type_l : str
@@ -152,7 +157,7 @@ def plr(data,
 
     def print_q(shhhh, message, *args):
         if shhhh == False:
-            print(message, *args)
+            logger.info(message, *args)
 
     def sort_ndarray(thingy):
         if len(thingy.shape) == 1:
@@ -239,17 +244,16 @@ def plr(data,
     fold_indices, unused = kfold_indices(X, k=cf_k)
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_l
     print_q(quietly,  '')
     print_q(quietly, 'cross-fitting...')
@@ -270,7 +274,7 @@ def plr(data,
         # Predictions
         y_pred = model.predict(X_test) # predict
         y_pred_ind = np.column_stack((test_indices, y_pred)) # index
-        predicions = np.concatenate((predicions, y_pred_ind)) # append to the list
+        predictions = np.concatenate((predictions, y_pred_ind)) # append to the list
         
         # Predicted probability (classification only)
         if type_l == 'class':
@@ -300,7 +304,7 @@ def plr(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    l_pred = sort_ndarray(predicions)
+    l_pred = sort_ndarray(predictions)
     l_prob = sort_ndarray(pred_probs)
     l_y_check = sort_ndarray(y_check)
 
@@ -354,17 +358,16 @@ def plr(data,
     fold_indices, unused = kfold_indices(X, k=cf_k)
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_m
     fold_n = 0
     print_q(quietly,  '')
@@ -390,7 +393,7 @@ def plr(data,
         # Predictions
         y_pred = model.predict(X_test) # predict
         y_pred_ind = np.column_stack((test_indices, y_pred)) # index
-        predicions = np.concatenate((predicions, y_pred_ind)) # append to the list
+        predictions = np.concatenate((predictions, y_pred_ind)) # append to the list
         
         # Predicted probability (classification only)
         if type_m == 'class':
@@ -420,7 +423,7 @@ def plr(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    m_pred = sort_ndarray(predicions)
+    m_pred = sort_ndarray(predictions)
     m_prob = sort_ndarray(pred_probs)
     m_y_check = sort_ndarray(y_check)
 
@@ -480,14 +483,13 @@ def plr(data,
     print_q(quietly, str(len(unused)) + ' unused observations: ' + str(unused))
     print_q(quietly,  '')
 
-    np.random.seed(random_seed)
     dml_plr = dml.DoubleMLPLR(data_dml_base,
                             ml_l = dml.utils.DMLDummyClassifier(),
                             ml_m = dml.utils.DMLDummyClassifier())
 
     dml_plr.fit(external_predictions=pred_dict_w)
 
-    print_q(quietly, 'DoubleMLPLR model estimatio results')
+    print_q(quietly, 'DoubleMLPLR model estimation results')
     print_q(quietly, '-----------------------------------')
     print_q(quietly, dml_plr.summary)
     print_q(quietly, 'Sample weights on: ' + str(sample_weights_on))
@@ -496,10 +498,10 @@ def plr(data,
     print_q(quietly, 'Code checks')
     print_q(quietly, '-----------')
     print_q(quietly, 'The l model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(l_prob[:,0]) == len(np.unique(l_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(l_prob[:,0]) == len(np.unique(l_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(l_y_check, np.where(np.isin(l_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused).to_numpy(), False, invert=True)[0]))
     print_q(quietly, 'The m model:')    
-    print_q(quietly, '- no dublicates in indices: ' + str(len(m_prob[:,0]) == len(np.unique(m_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(m_prob[:,0]) == len(np.unique(m_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(m_y_check, np.where(np.isin(m_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused).to_numpy(), False, invert=True)[0]))
     print_q(quietly,  '')
 
@@ -545,13 +547,13 @@ def irm(data,
     weight_name : str
         The name of the sample weight column.
     base_learners_g : list
-        A list of stacking base learners for the g function.
+        A list of stacking base learners for the nuisance function g(X).
     final_learner_g : object
-        The stacking final learner for the g function.
+        Stacking final learner for the nuisance function g(X).
     base_learners_m : list
-        A list of stacking base learners for the m function.
+        A list of stacking base learners for the nuisance function m(X).
     final_learner_m : object
-        The stacking final learner for the m function.
+        Stacking final learner for the nuisance function m(X).
     sample_weights_on : bool, default=True
         Whether to use sample weights.
     type_g : str, default='reg'
@@ -581,7 +583,7 @@ def irm(data,
     
     def print_q(shhhh, message, *args):
         if shhhh == False:
-            print(message, *args)
+            logger.info(message, *args)
 
     def sort_ndarray(thingy):
         if len(thingy.shape) == 1:
@@ -690,17 +692,16 @@ def irm(data,
     
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_g0) + len(unused_g1)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_g0) + len(unused_g1)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_g
     fold_n = 0
     print_q(quietly,  '')
@@ -724,7 +725,7 @@ def irm(data,
         # Predictions
         y_pred = model.predict(X_test_concat) # predict
         y_pred_ind = np.column_stack((sort_ndarray(np.concatenate((test_indices_g0,test_indices_g1))), y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_g == 'class':
@@ -754,7 +755,7 @@ def irm(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    g0_pred = sort_ndarray(predicions)
+    g0_pred = sort_ndarray(predictions)
     g0_prob = sort_ndarray(pred_probs)
     g0_y_check = sort_ndarray(y_check)
     
@@ -808,17 +809,16 @@ def irm(data,
     
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_g0) + len(unused_g1)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_g0) + len(unused_g1)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_g
     fold_n = 0
     print_q(quietly,  '')
@@ -842,7 +842,7 @@ def irm(data,
         # Predictions
         y_pred = model.predict(X_test_concat) # predict
         y_pred_ind = np.column_stack((sort_ndarray(np.concatenate((test_indices_g0,test_indices_g1))), y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_g == 'class':
@@ -872,7 +872,7 @@ def irm(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    g1_pred = sort_ndarray(predicions)
+    g1_pred = sort_ndarray(predictions)
     g1_prob = sort_ndarray(pred_probs)
     g1_y_check = sort_ndarray(y_check)
 
@@ -923,17 +923,16 @@ def irm(data,
     fold_indices, unused_m = kfold_indices(X, k=cf_k)
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_m)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_m)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_m
     fold_n = 0
     print_q(quietly,  '')
@@ -955,7 +954,7 @@ def irm(data,
         # Predictions
         y_pred = model.predict(X_test) # predict
         y_pred_ind = np.column_stack((test_indices, y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_m == 'class':
@@ -985,7 +984,7 @@ def irm(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    m_pred = sort_ndarray(predicions)
+    m_pred = sort_ndarray(predictions)
     m_prob = sort_ndarray(pred_probs)
     m_y_check = sort_ndarray(y_check)
 
@@ -1045,14 +1044,13 @@ def irm(data,
     print_q(quietly, data_dml_base)
     print_q(quietly,  '')
 
-    np.random.seed(random_seed)
     dml_irm = dml.DoubleMLIRM(data_dml_base,
                             ml_g = dml.utils.DMLDummyRegressor(),
                             ml_m = dml.utils.DMLDummyClassifier())
 
     dml_irm.fit(external_predictions=pred_dict_w)
 
-    print_q(quietly, 'DoubleMLPLR model estimatio results')
+    print_q(quietly, 'DoubleMLPLR model estimation results')
     print_q(quietly, '-----------------------------------')
     print_q(quietly, dml_irm.summary)
     print_q(quietly, 'Sample weights on: ' + str(sample_weights_on))
@@ -1061,13 +1059,13 @@ def irm(data,
     print_q(quietly, 'Code checks')
     print_q(quietly, '-----------')
     print_q(quietly, 'The g0 model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(g0_prob[:,0]) == len(np.unique(g0_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(g0_prob[:,0]) == len(np.unique(g0_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(g0_y_check, np.where(np.isin(g0_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused), False, invert=True)[0]))
     print_q(quietly, 'The g1 model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(g1_prob[:,0]) == len(np.unique(g1_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(g1_prob[:,0]) == len(np.unique(g1_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(g1_y_check, np.where(np.isin(g1_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused), False, invert=True)[0]))
     print_q(quietly, 'The m model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(m_prob[:,0]) == len(np.unique(m_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(m_prob[:,0]) == len(np.unique(m_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(m_y_check, np.where(np.isin(m_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[d_name].drop(unused), False, invert=True)[0]))
     print_q(quietly,  '')
 
@@ -1099,11 +1097,61 @@ def DiDcs(data,
         random_seed = 42,
         quietly = False):
 
+    """
+    Difference-in-Differences (DiD) with repeated cross-section data
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        The input data containing the outcome, treatment, time, covariates, and sample weights.
+    y_name : str
+        The name of the outcome variable.
+    d_name : str
+        The name of the treatment variable.
+    t_name : str
+        The name of the time variable.
+    x_name_list : list of str
+        A list of column names for the covariates.
+    weight_name : str
+        The name of the sample weights column.
+    base_learners_g : list of tuples
+        A list of stacking base learners for the nuisance function g(X).
+    final_learner_g : estimator
+        Stacking final estimator for the nuisance function g(X).
+    base_learners_m : list of tuples
+        A list of stacking base learners for the nuisance function m(X).
+    final_learner_m : estimator
+        Stacking final estimator for the nuisance function m(X).
+    sample_weights_on : bool, optional
+        Whether to use sample weights.
+    type_g : str, optional
+        The type of the nuisance function g(X) ('reg' for regression, 'class' for classification).
+    type_m : str, optional
+        The type of the nuisance function m(X) ('reg' for regression, 'class' for classification).
+    cf_k : int, optional
+        The number of folds for cross-fitting.
+    cv_k : int, optional
+        The number of folds for cross-validation.
+    random_seed : int, optional
+        The random seed for reproducibility.
+    quietly : bool, optional
+        Whether to suppress output messages.
+
+    Returns
+    -------
+    dict
+        A dictionary containing the estimated parameters and other results.
+
+    Description
+    -----------
+    This function implements a Difference-in-Differences (DiD) model with repeated cross-section data using Double Machine Learning (DML) with Scikit-learn stacking and sample weights. It estimates the nuisance functions g_d0_t0(X), g_d0_t1(X), g_d1_t0(X), g_d1_t1(X), and m(X) using cross-fitting and stacked base learners, and then fits the DiD model using the estimated nuisance parameters.
+    """
+
     # 1. Preliminaries
     
     def print_q(shhhh, message, *args):
         if shhhh == False:
-            print(message, *args)
+            logger.info(message, *args)
 
     def sort_ndarray(thingy):
         if len(thingy.shape) == 1:
@@ -1237,17 +1285,16 @@ def DiDcs(data,
     
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_g
     fold_n = 0
     print_q(quietly,  '')
@@ -1284,7 +1331,7 @@ def DiDcs(data,
                                                                    test_indices_g_d0_t1,
                                                                    test_indices_g_d1_t0,
                                                                    test_indices_g_d1_t1))), y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_g == 'class':
@@ -1320,7 +1367,7 @@ def DiDcs(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    g_d0_t0_pred = sort_ndarray(predicions)
+    g_d0_t0_pred = sort_ndarray(predictions)
     g_d0_t0_prob = sort_ndarray(pred_probs)
     g_d0_t0_y_check = sort_ndarray(y_check)
     
@@ -1380,17 +1427,16 @@ def DiDcs(data,
     
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_g
     fold_n = 0
     print_q(quietly,  '')
@@ -1427,7 +1473,7 @@ def DiDcs(data,
                                                                    test_indices_g_d0_t1,
                                                                    test_indices_g_d1_t0,
                                                                    test_indices_g_d1_t1))), y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_g == 'class':
@@ -1463,7 +1509,7 @@ def DiDcs(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    g_d0_t1_pred = sort_ndarray(predicions)
+    g_d0_t1_pred = sort_ndarray(predictions)
     g_d0_t1_prob = sort_ndarray(pred_probs)
     g_d0_t1_y_check = sort_ndarray(y_check)
     
@@ -1523,17 +1569,16 @@ def DiDcs(data,
     
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_g
     fold_n = 0
     print_q(quietly,  '')
@@ -1570,7 +1615,7 @@ def DiDcs(data,
                                                                    test_indices_g_d0_t1,
                                                                    test_indices_g_d1_t0,
                                                                    test_indices_g_d1_t1))), y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_g == 'class':
@@ -1606,7 +1651,7 @@ def DiDcs(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    g_d1_t0_pred = sort_ndarray(predicions)
+    g_d1_t0_pred = sort_ndarray(predictions)
     g_d1_t0_prob = sort_ndarray(pred_probs)
     g_d1_t0_y_check = sort_ndarray(y_check)
     
@@ -1666,17 +1711,16 @@ def DiDcs(data,
     
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_g_d0_t0) + len(unused_g_d0_t1) + len(unused_g_d1_t0) + len(unused_g_d1_t1)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_g
     fold_n = 0
     print_q(quietly,  '')
@@ -1713,7 +1757,7 @@ def DiDcs(data,
                                                                    test_indices_g_d0_t1,
                                                                    test_indices_g_d1_t0,
                                                                    test_indices_g_d1_t1))), y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_g == 'class':
@@ -1749,7 +1793,7 @@ def DiDcs(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    g_d1_t1_pred = sort_ndarray(predicions)
+    g_d1_t1_pred = sort_ndarray(predictions)
     g_d1_t1_prob = sort_ndarray(pred_probs)
     g_d1_t1_y_check = sort_ndarray(y_check)
     
@@ -1800,17 +1844,16 @@ def DiDcs(data,
     fold_indices, unused_m = kfold_indices(X, k=cf_k)
     print_q(quietly,  '')
     print_q(quietly, 'Splitting the sample into ' + str(cf_k) + ' folds')
-    print_q(quietly, 'Number of redundunt observations: ' + str(len(unused_m)))
+    print_q(quietly, 'Number of redundant observations: ' + str(len(unused_m)))
 
     # Initialize a list to store the evaluation scores
     scores = []
     stack_coef = []
-    predicions = np.empty((0,2))
+    predictions = np.empty((0,2))
     pred_probs = np.empty((0,2))
     y_check = np.empty((0,2))
 
     # Iterate through each fold
-    np.random.seed(random_seed)
     model = stacking_m
     fold_n = 0
     print_q(quietly,  '')
@@ -1832,7 +1875,7 @@ def DiDcs(data,
         # Predictions
         y_pred = model.predict(X_test) # predict
         y_pred_ind = np.column_stack((test_indices, y_pred)) # index
-        predicions = sort_ndarray(np.concatenate((predicions, y_pred_ind))) # append to the list
+        predictions = sort_ndarray(np.concatenate((predictions, y_pred_ind))) # append to the list
         
         # Predicted probability (classification only)
         if type_m == 'class':
@@ -1862,7 +1905,7 @@ def DiDcs(data,
         # Append the final estimator coefficients
         stack_coef.append((model.final_estimator_.intercept_, model.final_estimator_.coef_))
 
-    m_pred = sort_ndarray(predicions)
+    m_pred = sort_ndarray(predictions)
     m_prob = sort_ndarray(pred_probs)
     m_y_check = sort_ndarray(y_check)
 
@@ -1929,14 +1972,13 @@ def DiDcs(data,
     print_q(quietly, data_dml_base)
     print_q(quietly,  '')
 
-    np.random.seed(random_seed)
     dml_irm = dml.DoubleMLDIDCS(data_dml_base,
                             ml_g = dml.utils.DMLDummyRegressor(),
                             ml_m = dml.utils.DMLDummyClassifier())
 
     dml_irm.fit(external_predictions=pred_dict_w)
 
-    print_q(quietly, 'DoubleMLPLR model estimatio results')
+    print_q(quietly, 'DoubleMLDIDCS model estimation results')
     print_q(quietly, '-----------------------------------')
     print_q(quietly, dml_irm.summary)
     print_q(quietly, 'Sample weights on: ' + str(sample_weights_on))
@@ -1945,19 +1987,19 @@ def DiDcs(data,
     print_q(quietly, 'Code checks')
     print_q(quietly, '-----------')
     print_q(quietly, 'The g_d0_t0 model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(g_d0_t0_prob[:,0]) == len(np.unique(g_d0_t0_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(g_d0_t0_prob[:,0]) == len(np.unique(g_d0_t0_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(g_d0_t0_y_check, np.where(np.isin(g_d0_t0_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused), False, invert=True)[0]))
     print_q(quietly, 'The g_d0_t1 model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(g_d0_t1_prob[:,0]) == len(np.unique(g_d0_t1_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(g_d0_t1_prob[:,0]) == len(np.unique(g_d0_t1_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(g_d0_t1_y_check, np.where(np.isin(g_d0_t1_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused), False, invert=True)[0]))
     print_q(quietly, 'The g_d1_t0 model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(g_d1_t0_prob[:,0]) == len(np.unique(g_d1_t0_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(g_d1_t0_prob[:,0]) == len(np.unique(g_d1_t0_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(g_d1_t0_y_check, np.where(np.isin(g_d1_t0_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused), False, invert=True)[0]))
     print_q(quietly, 'The g_d1_t1 model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(g_d1_t1_prob[:,0]) == len(np.unique(g_d1_t1_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(g_d1_t1_prob[:,0]) == len(np.unique(g_d1_t1_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(g_d1_t1_y_check, np.where(np.isin(g_d1_t1_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[y_name].drop(unused), False, invert=True)[0]))
     print_q(quietly, 'The m model:')
-    print_q(quietly, '- no dublicates in indices: ' + str(len(m_prob[:,0]) == len(np.unique(m_prob[:,0]))))
+    print_q(quietly, '- no duplicates in indices: ' + str(len(m_prob[:,0]) == len(np.unique(m_prob[:,0]))))
     print_q(quietly, '- predictions are sorted correctly: ' + str(np.isin(np.delete(m_y_check, np.where(np.isin(m_y_check[:,0], unused)), axis=0)[:,1].astype(float) == data[d_name].drop(unused), False, invert=True)[0]))
     print_q(quietly,  '')
 
