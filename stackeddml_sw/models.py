@@ -1,3 +1,24 @@
+
+"""
+Models for DoubleML with Scikit-learn Stacking and sample weights
+
+Functions:
+---------
+
+plr(data, y_name, d_name, x_name_list, weight_name, base_learners_l, base_learners_m, final_learner_l, final_learner_m, sample_weights_on, type_l, type_m, cf_k, cv_k, random_seed, quietly)
+    Partially Linear Regression (PLR) model
+    last updated: 2026-08-18
+
+irm(data, y_name, d_name, x_name_list, weight_name, base_learners_g, final_learner_g, base_learners_m, final_learner_m, sample_weights_on, type_g, type_m, cf_k, cv_k, random_seed, quietly)
+    Interactive Regression Model (IRM)
+    last updated: 2026-08-18
+
+DiDcs(data, y_name, d_name, x_name_list, weight_name, base_learners_g, final_learner_g, base_learners_m, final_learner_m, sample_weights_on, type_g, type_m, cf_k, cv_k, random_seed, quietly)
+    Difference-in-Differences (DiD) model with repeated cross-section data
+    last updated: 2026-08-18
+
+"""
+
 import numpy as np
 import pandas as pd
 
@@ -61,7 +82,6 @@ class ConstrLSClassifier(ConstrLS):
     def predict_proba(self, X):
         return self.predict(X)
 
-
 def plr(data, 
         y_name, 
         d_name, 
@@ -78,6 +98,55 @@ def plr(data,
         cv_k = 5,
         random_seed = 42,
         quietly = False):
+
+    """
+    Partially Linear Regression (PLR) model
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        The input data containing the outcome, treatment, covariates, and sample weights.
+    y_name : str
+        The name of the outcome variable.
+    d_name : str
+        The name of the treatment variable.
+    x_name_list : list
+        A list of column names for the covariates.
+    weight_name : str
+        The name of the sample weights column.
+    base_learners_l : list
+        A list of stacking base learners for the l function.
+    base_learners_m : list
+        A list of stacking base learners for the m function.
+    final_learner_l : str
+        The stacking final learner for the l function.
+    final_learner_m : str
+        The stacking final learner for the m function.
+    sample_weights_on : bool
+        Whether to use sample weights.
+    type_l : str
+        The type of the l model ('reg' for regression, 'class' for classification).
+    type_m : str
+        The type of the m model ('reg' for regression, 'class' for classification).
+    cf_k : int
+        The number of cross-fitting folds.
+    cv_k : int
+        The number of cross-validation folds.
+    random_seed : int
+        The random seed for reproducibility.
+    quietly : bool
+        Whether to print progress messages.
+
+    Returns
+    -------
+    result : dict
+        A dictionary containing the estimated parameters and other results.
+
+    Description
+    -----------
+    This function implements the Partially Linear Regression (PLR) model using Double Machine Learning (DML) with Scikit-learn Stacking and sample weights. It estimates the nuisance functions l(X) = E[Y|X] and m(X) = E[D|X] using cross-fitting and stacked base learners, and then fits the PLR model using the estimated nuisance parameters.
+
+    """
 
     # 1. Preliminaries
 
@@ -443,7 +512,6 @@ def plr(data,
     return output
 
 
-
 def irm(data, 
         y_name, 
         d_name, 
@@ -460,6 +528,54 @@ def irm(data,
         cv_k = 5,
         random_seed = 42,
         quietly = False):
+
+    """
+    Interactive Regression Model (IRM)
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        The input data containing the outcome, treatment, covariates, and sample weights.
+    y_name : str
+        The name of the outcome variable.
+    d_name : str
+        The name of the treatment variable.
+    x_name_list : list
+        A list of column names for the covariates.
+    weight_name : str
+        The name of the sample weight column.
+    base_learners_g : list
+        A list of stacking base learners for the g function.
+    final_learner_g : object
+        The stacking final learner for the g function.
+    base_learners_m : list
+        A list of stacking base learners for the m function.
+    final_learner_m : object
+        The stacking final learner for the m function.
+    sample_weights_on : bool, default=True
+        Whether to use sample weights.
+    type_g : str, default='reg'
+        The type of the g model ('reg' for regression, 'class' for classification).
+    type_m : str, default='reg'
+        The type of the m model ('reg' for regression, 'class' for classification).
+    cf_k : int, default=5
+        The number of cross-fitting folds.
+    cv_k : int, default=5
+        The number of cross-validation folds.
+    random_seed : int, default=42
+        The random seed for reproducibility.
+    quietly : bool, default=False
+        Whether to print progress messages.
+
+    Returns
+    -------
+    result : dict
+        A dictionary containing the estimated parameters and other results.
+
+    Description
+    -----------
+    This function implements the Interactive Regression Model (IRM) using Double Machine Learning (DML) with Scikit-learn Stacking and sample weights. It estimates the nuisance functions g0(X) = E[Y|X,D=0], g1(X) = E[Y|X,D=1], and m(X) = E[D|X] using cross-fitting and stacked base learners, and then fits the IRM model using the estimated nuisance parameters.
+    """
 
     # 1. Preliminaries
     
@@ -963,7 +1079,6 @@ def irm(data,
     }
     
     return output
-
 
 
 def DiDcs(data, 
@@ -1856,5 +1971,3 @@ def DiDcs(data,
     }
     
     return output
-
-
