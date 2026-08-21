@@ -1,12 +1,10 @@
-# stackeddml-sw
+# Double/debiased machine learning with stacking and sample-weight support.
 
 [Usage](#usage) | [Quickstart](#quickstart) | [Example](#example) | [API](#api) | [Tests](#tests) | [References](#references)
 
-Double/debiased machine learning utilities focused on stacked nuisance estimation and sample-weight support. The package provides convenience wrappers for common DoubleML estimators (PLR, IRM, DiDCS) plus helpers for cross-fitting, constrained stacking, and result normalization.
+The package provides convenience wrappers for common [DoubleML](https://docs.doubleml.org/stable/index.html) estimators ([PLR](https://docs.doubleml.org/stable/api/generated/doubleml.plm.DoubleMLPLR.html#doubleml.plm.DoubleMLPLR), [IRM](https://docs.doubleml.org/stable/api/generated/doubleml.irm.DoubleMLIRM.html#doubleml.irm.DoubleMLIRM), [DiDCS](https://docs.doubleml.org/stable/api/generated/doubleml.did.DoubleMLDIDCS.html#doubleml.did.DoubleMLDIDCS)), combining double/debiased machine learning ([Chernozhukov et al., 2018](https://academic.oup.com/ectj/article/21/1/C1/5056401)) with stacking ([Wolpert, 1992](https://www.sciencedirect.com/science/article/pii/S0893608005800231), [Ahrens et al., 2024](https://journals.sagepub.com/doi/full/10.1177/1536867X241233641), [Ahrens et al., 2025](https://onlinelibrary.wiley.com/doi/full/10.1002/jae.3103)) and providing it with the sample-weight support.
 
-![diagram](./figures/stacking_diagram.png)
-
-This repository is intended for researchers and practitioners who want to combine stacking ensembles with Double/Debiased Machine Learning workflows while respecting sample weights and cross-fitting patterns common in applied work.
+![diagram](./figures/stackeddml-sw.png)
 
 ## Usage
 
